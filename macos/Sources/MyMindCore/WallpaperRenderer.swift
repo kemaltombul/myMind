@@ -17,13 +17,23 @@ public enum WallpaperSpec: Sendable {
     public static let fontSizeStep: CGFloat = 2.0
     public static let minFontSize: CGFloat = 12.0
 
+    static func isValidPixelSize(_ pixelSize: CGSize) -> Bool {
+        pixelSize.width.isFinite &&
+            pixelSize.height.isFinite &&
+            pixelSize.width > 0 &&
+            pixelSize.height > 0 &&
+            pixelSize.width <= CGFloat(Int32.max) &&
+            pixelSize.height <= CGFloat(Int32.max)
+    }
+
     public static func safeBox(for pixelSize: CGSize) -> CGRect {
-        let width = max(0, pixelSize.width)
-        let height = max(0, pixelSize.height)
-        let x = width * leftInsetRatio
-        let y = height * bottomInsetRatio
-        let boxWidth = width * maxWidthRatio
-        let boxHeight = max(0, height * (1.0 - bottomInsetRatio - topInsetRatio))
+        guard isValidPixelSize(pixelSize) else {
+            return .zero
+        }
+        let x = pixelSize.width * leftInsetRatio
+        let y = pixelSize.height * bottomInsetRatio
+        let boxWidth = pixelSize.width * maxWidthRatio
+        let boxHeight = max(0, pixelSize.height * (1.0 - bottomInsetRatio - topInsetRatio))
         return CGRect(x: x, y: y, width: boxWidth, height: boxHeight)
     }
 }
@@ -98,9 +108,15 @@ public final class WallpaperRenderer: Sendable {
     }
 
     public func renderPNG(text: String?, pixelSize: CGSize) throws -> Data {
-        let width = Int(pixelSize.width.rounded())
-        let height = Int(pixelSize.height.rounded())
-        guard pixelSize.width > 0, pixelSize.height > 0, width > 0, height > 0 else {
+        guard WallpaperSpec.isValidPixelSize(pixelSize) else {
+            throw WallpaperRendererError.invalidSize(pixelSize)
+        }
+        let roundedWidth = pixelSize.width.rounded()
+        let roundedHeight = pixelSize.height.rounded()
+        guard let width = Int(exactly: roundedWidth),
+              let height = Int(exactly: roundedHeight),
+              width > 0,
+              height > 0 else {
             throw WallpaperRendererError.invalidSize(pixelSize)
         }
 
@@ -239,14 +255,25 @@ public final class WallpaperRenderer: Sendable {
             .trimmingCharacters(in: .whitespacesAndNewlines)
 
         let safeBox = WallpaperSpec.safeBox(for: pixelSize)
+        guard WallpaperSpec.isValidPixelSize(pixelSize) else {
+            return SolvedLayout(
+                metrics: WallpaperLayoutMetrics(
+                    fontSize: WallpaperSpec.minFontSize,
+                    boundingRect: .zero,
+                    clipped: !normalized.isEmpty
+                ),
+                lines: [],
+                drawOffset: .zero,
+                safeBox: safeBox
+            )
+        }
+
         let startSize = max(
             WallpaperSpec.minFontSize,
             pixelSize.height * WallpaperSpec.initialFontHeightRatio
         )
 
-        guard pixelSize.width > 0,
-              pixelSize.height > 0,
-              !normalized.isEmpty else {
+        guard !normalized.isEmpty else {
             return SolvedLayout(
                 metrics: WallpaperLayoutMetrics(
                     fontSize: startSize,
@@ -393,8 +420,9 @@ public final class WallpaperRenderer: Sendable {
             let line = CTLineCreateWithAttributedString(attr)
             let typoWidth = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
             let glyphBounds = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
-            let minX = min(0.0, glyphBounds.minX)
-            let maxX = max(typoWidth, glyphBounds.maxX)
+            let hasInk = !glyphBounds.isNull && !glyphBounds.isEmpty && (glyphBounds.width > 0 || glyphBounds.height > 0)
+            let minX = hasInk ? min(0.0, glyphBounds.minX) : 0.0
+            let maxX = hasInk ? max(typoWidth, glyphBounds.maxX) : typoWidth
             if (maxX - minX) > maxWidth {
                 return false
             }

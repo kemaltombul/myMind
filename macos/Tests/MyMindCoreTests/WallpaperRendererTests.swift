@@ -353,4 +353,60 @@ final class WallpaperRendererTests: XCTestCase {
             XCTAssertEqual(error as? WallpaperRendererError, .fontRegistrationFailed)
         }
     }
+
+    func testRenderPNGAndMeasureLayoutHandleNonFiniteSizesWithoutTrapping() throws {
+        let renderer = WallpaperRenderer()
+        let nonFiniteSizes: [CGSize] = [
+            CGSize(width: CGFloat.nan, height: 900),
+            CGSize(width: 1440, height: CGFloat.nan),
+            CGSize(width: CGFloat.infinity, height: 900),
+            CGSize(width: 1440, height: CGFloat.infinity),
+            CGSize(width: -CGFloat.infinity, height: 900),
+            CGSize(width: CGFloat(Int.max) * 4.0, height: 900)
+        ]
+
+        for size in nonFiniteSizes {
+            XCTAssertThrowsError(try renderer.renderPNG(text: "Yoluna baş koy", pixelSize: size)) { error in
+                guard case WallpaperRendererError.invalidSize = error else {
+                    XCTFail("Expected invalidSize error for \(size), got \(error)")
+                    return
+                }
+            }
+
+            let metrics = renderer.measureLayout(text: "Yoluna baş koy", pixelSize: size)
+            XCTAssertTrue(metrics.fontSize.isFinite)
+            XCTAssertTrue(metrics.boundingRect.origin.x.isFinite)
+            XCTAssertTrue(metrics.boundingRect.origin.y.isFinite)
+            XCTAssertTrue(metrics.boundingRect.width.isFinite)
+            XCTAssertTrue(metrics.boundingRect.height.isFinite)
+
+            let box = WallpaperSpec.safeBox(for: size)
+            XCTAssertTrue(box.origin.x.isFinite)
+            XCTAssertTrue(box.origin.y.isFinite)
+            XCTAssertTrue(box.width.isFinite)
+            XCTAssertTrue(box.height.isFinite)
+        }
+    }
+
+    func testZeroWidthUnicodeTokensDoNotShrinkFontSizeToMinimum() throws {
+        let renderer = WallpaperRenderer()
+        let pixelSize = CGSize(width: 2560, height: 1600)
+        let expectedFontSize = pixelSize.height * 0.036
+
+        for sample in [
+            "Yoluna \u{200B} baş koy",
+            "Yoluna\u{00AD}baş koy",
+            "Yoluna \u{200E} baş koy",
+            "Yoluna \u{2060} baş koy",
+            "Yoluna \u{FEFF} baş koy"
+        ] {
+            let metrics = renderer.measureLayout(text: sample, pixelSize: pixelSize)
+            XCTAssertFalse(metrics.clipped)
+            XCTAssertEqual(metrics.fontSize, expectedFontSize, accuracy: 0.01)
+            XCTAssertGreaterThanOrEqual(metrics.boundingRect.minX, 0.07 * 2560)
+            XCTAssertLessThanOrEqual(metrics.boundingRect.maxX, (0.07 + 0.46) * 2560)
+            XCTAssertGreaterThanOrEqual(metrics.boundingRect.minY, 0.13 * 1600)
+            XCTAssertLessThanOrEqual(metrics.boundingRect.maxY, (1.0 - 0.10) * 1600)
+        }
+    }
 }
