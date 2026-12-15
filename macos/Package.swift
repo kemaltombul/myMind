@@ -10,6 +10,10 @@ let package = Package(
         .library(
             name: "MyMindCore",
             targets: ["MyMindCore"]
+        ),
+        .executable(
+            name: "MyMindApp",
+            targets: ["MyMindApp"]
         )
     ],
     targets: [
@@ -18,6 +22,10 @@ let package = Package(
             resources: [
                 .process("Resources")
             ]
+        ),
+        .executableTarget(
+            name: "MyMindApp",
+            dependencies: ["MyMindCore"]
         ),
         .testTarget(
             name: "MyMindCoreTests",
