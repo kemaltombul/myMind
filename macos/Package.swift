@@ -14,7 +14,10 @@ let package = Package(
     ],
     targets: [
         .target(
-            name: "MyMindCore"
+            name: "MyMindCore",
+            resources: [
+                .process("Resources")
+            ]
         ),
         .testTarget(
             name: "MyMindCoreTests",
