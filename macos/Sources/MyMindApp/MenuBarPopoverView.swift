@@ -288,10 +288,13 @@ public struct MenuBarPopoverView: View {
         }
         .frame(width: 380, height: 560)
         .preferredColorScheme(.dark)
-        .onAppear {
-            syncDraftCategorySelection()
-            appState.onPopoverOpened()
-        }
+        .background(
+            PopoverWindowVisibilityObserver { isVisible in
+                handlePopoverVisibilityChange(isVisible)
+            }
+            .frame(width: 0, height: 0)
+            .allowsHitTesting(false)
+        )
         .onChange(of: appState.categories) { _, _ in
             syncDraftCategorySelection()
         }
@@ -898,6 +901,18 @@ public struct MenuBarPopoverView: View {
     private func syncDraftCategorySelection() {
         draftCategoryId = resolvedCategoryId(draftCategoryId)
     }
+
+    private func handlePopoverVisibilityChange(_ isVisible: Bool) {
+        if isVisible {
+            NSApp.activate()
+            syncDraftCategorySelection()
+            appState.onPopoverOpened()
+        } else {
+            activeModal = nil
+            showingSettings = false
+            isQuickAddFocused = false
+        }
+    }
 }
 
 private struct EntryRowCard: View {
@@ -1330,6 +1345,87 @@ private struct DeleteCategoryModalView: View {
                         .padding(.vertical, 6)
                         .background(MyMindTheme.danger, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                 }
+            }
+        }
+    }
+}
+
+private struct PopoverWindowVisibilityObserver: NSViewRepresentable {
+    let onVisibilityChanged: (Bool) -> Void
+
+    func makeNSView(context: Context) -> WindowObserverNSView {
+        let view = WindowObserverNSView()
+        view.onVisibilityChanged = onVisibilityChanged
+        return view
+    }
+
+    func updateNSView(_ nsView: WindowObserverNSView, context: Context) {
+        nsView.onVisibilityChanged = onVisibilityChanged
+    }
+
+    static func dismantleNSView(_ nsView: WindowObserverNSView, coordinator: ()) {
+        nsView.stopObserving()
+    }
+}
+
+@MainActor
+private final class WindowObserverNSView: NSView {
+    var onVisibilityChanged: ((Bool) -> Void)?
+    private var visibilityObservation: NSKeyValueObservation?
+    private var lastObservedVisibility: Bool?
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        stopObserving()
+
+        guard let window else {
+            if lastObservedVisibility == true {
+                lastObservedVisibility = false
+                onVisibilityChanged?(false)
+            }
+            return
+        }
+
+        visibilityObservation = window.observe(\.isVisible, options: [.initial, .new]) { [weak self] _, change in
+            let fallbackVisibility = change.newValue
+            Self.runOnMainActor {
+                guard let self else { return }
+                let currentVisibility = self.window?.isVisible ?? fallbackVisibility ?? false
+                self.handleVisibilityChange(currentVisibility)
+            }
+        }
+    }
+
+    func stopObserving() {
+        visibilityObservation?.invalidate()
+        visibilityObservation = nil
+    }
+
+    private func handleVisibilityChange(_ isVisible: Bool) {
+        let previous = lastObservedVisibility
+        guard previous != isVisible else {
+            return
+        }
+        lastObservedVisibility = isVisible
+
+        if isVisible {
+            if let window, window.canBecomeKey, !window.isKeyWindow {
+                window.makeKey()
+            }
+            onVisibilityChanged?(true)
+        } else if previous == true {
+            onVisibilityChanged?(false)
+        }
+    }
+
+    private nonisolated static func runOnMainActor(_ work: @escaping @MainActor () -> Void) {
+        if Thread.isMainThread {
+            MainActor.assumeIsolated {
+                work()
+            }
+        } else {
+            Task { @MainActor in
+                work()
             }
         }
     }

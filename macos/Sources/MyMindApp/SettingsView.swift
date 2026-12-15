@@ -46,6 +46,10 @@ public struct SettingsView: View {
         }
         .background(MyMindTheme.popoverBackground)
         .preferredColorScheme(.dark)
+        .onDisappear {
+            showQRCode = false
+            isTokenFieldFocused = false
+        }
     }
 
     private var headerBar: some View {
