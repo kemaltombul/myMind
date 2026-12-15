@@ -47,6 +47,17 @@ public final class LocalStore: Sendable {
         }
     }
 
+    public func mergeRemote(_ remote: SyncDocument) throws -> (previous: SyncDocument, merged: SyncDocument) {
+        try lock.withLock {
+            let previous = try unlockedLoad()
+            let merged = SyncEngine.merge(local: previous, remote: remote)
+            if merged != previous {
+                try unlockedSave(merged)
+            }
+            return (previous: previous, merged: merged)
+        }
+    }
+
     public func addEntry(text: String, categoryId: String, now: Date = Date()) throws -> Entry {
         let trimmed = try validatedText(text, emptyError: .emptyEntryText)
         let timestamp = MyMindJSON.normalizeDate(now)

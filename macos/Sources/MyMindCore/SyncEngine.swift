@@ -424,18 +424,16 @@ public actor SyncCoordinator {
                 cachedRemoteDocByGistId[resolvedGistId] = remoteDoc
             }
 
-            let latestLocal = try store.load()
-            let merged = SyncEngine.merge(local: latestLocal, remote: remoteDoc)
+            let (previousLocal, merged) = try store.mergeRemote(remoteDoc)
 
             let mergedBytes = try MyMindJSON.encodeCanonical(merged)
-            let localBytes = try MyMindJSON.encodeCanonical(latestLocal)
+            let localBytes = try MyMindJSON.encodeCanonical(previousLocal)
             let remoteBytes = try MyMindJSON.encodeCanonical(remoteDoc)
 
-            var didChangeLocal = false
-            if merged != latestLocal {
-                try store.save(merged)
-                didChangeLocal = mergedBytes != localBytes || Set(merged.entries) != Set(latestLocal.entries) || Set(merged.categories) != Set(latestLocal.categories)
-            }
+            let didChangeLocal = merged != previousLocal
+                && (mergedBytes != localBytes
+                    || Set(merged.entries) != Set(previousLocal.entries)
+                    || Set(merged.categories) != Set(previousLocal.categories))
 
             if mergedBytes != remoteBytes {
                 let patchContent = String(decoding: mergedBytes, as: UTF8.self)

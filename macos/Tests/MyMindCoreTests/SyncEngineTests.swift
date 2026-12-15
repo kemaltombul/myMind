@@ -1,4 +1,5 @@
 import XCTest
+import os
 @testable import MyMindCore
 
 private struct MergeFixtureFile: Decodable {
@@ -378,5 +379,90 @@ final class SyncEngineTests: XCTestCase {
         )
         XCTAssertEqual(merged.categories.first?.name, "Zeta")
         XCTAssertEqual(merged.entries.first?.text, "Zeta")
+    }
+
+    func testConcurrentLocalMutationDuringSyncIsNeverClobbered() async throws {
+        let url = makeTempStoreURL()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+
+        let store = LocalStore(fileURL: url)
+        let t0 = Date(timeIntervalSince1970: 1_765_800_000)
+        // Seed initial entries so canonical encoding does meaningful work during merge/patch.
+        for i in 0..<20 {
+            _ = try store.addEntry(text: "Seeded entry \(i)", categoryId: DefaultCategory.sentencesId, now: t0)
+        }
+
+        let remoteEntry = Entry(
+            id: "remote-entry-1",
+            text: "Added remotely",
+            categoryId: DefaultCategory.idiomsId,
+            createdAt: t0,
+            updatedAt: t0.addingTimeInterval(30),
+            deletedAt: nil
+        )
+        let remoteDoc = SyncDocument(
+            schemaVersion: 1,
+            categories: DefaultCategory.makeDefaults(now: t0),
+            entries: [remoteEntry]
+        )
+        let remoteContent = String(decoding: try MyMindJSON.makeEncoder().encode(remoteDoc), as: UTF8.self)
+
+        let client = StubGitHubGistClient()
+        let coordinator = SyncCoordinator(store: store, client: client)
+
+        // Mutate store mid-fetch AND concurrently while sync merges and patches.
+        let midFetchCreatedId = OSAllocatedUnfairLock<String?>(initialState: nil)
+        client.fetchHandler = { _, gistId, _ in
+            let added = try store.addEntry(
+                text: "Added mid-fetch",
+                categoryId: DefaultCategory.lyricsId,
+                now: t0.addingTimeInterval(60)
+            )
+            midFetchCreatedId.withLock { $0 = added.id }
+            return .fetched(RemoteGist(id: gistId, content: remoteContent, etag: "\"etag-race\""))
+        }
+
+        let concurrentIds = try await withThrowingTaskGroup(of: String?.self) { group in
+            group.addTask {
+                _ = await coordinator.sync(token: "ghp_ok", gistId: "gist-race")
+                return nil
+            }
+            for i in 0..<30 {
+                group.addTask {
+                    try await Task.sleep(nanoseconds: UInt64(i % 5) * 200_000)
+                    let created = try store.addEntry(
+                        text: "Racing local write \(i)",
+                        categoryId: DefaultCategory.sentencesId,
+                        now: t0.addingTimeInterval(Double(100 + i))
+                    )
+                    return created.id
+                }
+            }
+            var ids: Set<String> = []
+            for try await maybeId in group {
+                if let id = maybeId {
+                    ids.insert(id)
+                }
+            }
+            return ids
+        }
+
+        // Follow-up sync confirms everything converges cleanly on both local and remote.
+        client.fetchHandler = { _, gistId, _ in
+            .fetched(RemoteGist(id: gistId, content: client.updateContents.last ?? remoteContent, etag: "\"etag-race-2\""))
+        }
+        let followUp = await coordinator.sync(token: "ghp_ok", gistId: "gist-race")
+        guard case .idle = followUp.status else {
+            return XCTFail("Expected .idle on follow-up sync, got \(followUp.status)")
+        }
+
+        let finalLocal = try store.load()
+        let finalIds = Set(finalLocal.entries.map(\.id))
+        let capturedMidFetchId = try XCTUnwrap(midFetchCreatedId.withLock { $0 })
+
+        XCTAssertTrue(finalIds.contains(capturedMidFetchId), "Mid-fetch local entry was lost")
+        XCTAssertTrue(finalIds.contains(remoteEntry.id), "Remote entry was lost")
+        XCTAssertTrue(concurrentIds.isSubset(of: finalIds), "Concurrent local entries were overwritten by sync")
+        XCTAssertEqual(finalLocal.entries.count, 20 + 1 + 1 + 30)
     }
 }

@@ -155,4 +155,71 @@ final class LocalStoreTests: XCTestCase {
         let reloadedAfterFractional = try store.load()
         XCTAssertEqual(reloadedAfterFractional.entries.first { $0.id == fractionalEntry.id }, fractionalEntry)
     }
+
+    func testMergeRemoteAtomicallyPreservesConcurrentMutations() async throws {
+        let url = makeTempStoreURL()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+
+        let store = LocalStore(fileURL: url)
+        _ = try store.load()
+
+        let baseTime = Date(timeIntervalSince1970: 1_765_800_000)
+        let remoteEntries = (0..<25).map { idx in
+            Entry(
+                id: String(format: "remote-%02d", idx),
+                text: "Remote entry \(idx)",
+                categoryId: DefaultCategory.sentencesId,
+                createdAt: baseTime,
+                updatedAt: baseTime,
+                deletedAt: nil
+            )
+        }
+        let remoteDoc = SyncDocument(
+            schemaVersion: 1,
+            categories: DefaultCategory.makeDefaults(now: baseTime),
+            entries: remoteEntries
+        )
+
+        let localCount = 40
+        let createdLocalIds = try await withThrowingTaskGroup(of: String?.self) { group in
+            for i in 0..<localCount {
+                group.addTask {
+                    let entry = try store.addEntry(
+                        text: "Local concurrent \(i)",
+                        categoryId: DefaultCategory.sentencesId,
+                        now: baseTime.addingTimeInterval(Double(i + 1))
+                    )
+                    return entry.id
+                }
+            }
+            for batch in 0..<10 {
+                group.addTask {
+                    let slice = SyncDocument(
+                        schemaVersion: 1,
+                        categories: remoteDoc.categories,
+                        entries: Array(remoteEntries.prefix(batch * 2 + 5))
+                    )
+                    _ = try store.mergeRemote(slice)
+                    return nil
+                }
+            }
+
+            var ids: Set<String> = []
+            for try await maybeId in group {
+                if let id = maybeId {
+                    ids.insert(id)
+                }
+            }
+            return ids
+        }
+
+        let (_, finalMerged) = try store.mergeRemote(remoteDoc)
+        let persisted = try store.load()
+        XCTAssertEqual(persisted, finalMerged)
+
+        let persistedIds = Set(persisted.entries.map(\.id))
+        XCTAssertEqual(createdLocalIds.count, localCount)
+        XCTAssertTrue(createdLocalIds.isSubset(of: persistedIds), "Concurrent local entries were overwritten")
+        XCTAssertTrue(Set(remoteEntries.map(\.id)).isSubset(of: persistedIds), "Remote entries missing after merge")
+    }
 }
