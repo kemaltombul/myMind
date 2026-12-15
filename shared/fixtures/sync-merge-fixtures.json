@@ -1,0 +1,548 @@
+{
+  "cases": [
+    {
+      "name": "disjoint_adds",
+      "local": {
+        "schemaVersion": 1,
+        "categories": [
+          {
+            "id": "cat-sentences",
+            "name": "Sentences",
+            "isDefault": true,
+            "createdAt": "2026-12-15T10:00:00Z",
+            "updatedAt": "2026-12-15T10:00:00Z",
+            "deletedAt": null
+          },
+          {
+            "id": "cat-z-poetry",
+            "name": "Poetry",
+            "isDefault": false,
+            "createdAt": "2026-12-15T10:05:00Z",
+            "updatedAt": "2026-12-15T10:05:00Z",
+            "deletedAt": null
+          }
+        ],
+        "entries": [
+          {
+            "id": "entry-1",
+            "text": "Stillness is where clarity begins.",
+            "categoryId": "cat-z-poetry",
+            "createdAt": "2026-12-15T10:06:00Z",
+            "updatedAt": "2026-12-15T10:06:00Z",
+            "deletedAt": null
+          }
+        ]
+      },
+      "remote": {
+        "schemaVersion": 1,
+        "categories": [
+          {
+            "id": "cat-sentences",
+            "name": "Sentences",
+            "isDefault": true,
+            "createdAt": "2026-12-15T10:00:00Z",
+            "updatedAt": "2026-12-15T10:00:00Z",
+            "deletedAt": null
+          }
+        ],
+        "entries": [
+          {
+            "id": "entry-2",
+            "text": "Small steps carried out daily reshape a year.",
+            "categoryId": "cat-sentences",
+            "createdAt": "2026-12-15T10:07:00Z",
+            "updatedAt": "2026-12-15T10:07:00Z",
+            "deletedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "schemaVersion": 1,
+        "categories": [
+          {
+            "id": "cat-sentences",
+            "name": "Sentences",
+            "isDefault": true,
+            "createdAt": "2026-12-15T10:00:00Z",
+            "updatedAt": "2026-12-15T10:00:00Z",
+            "deletedAt": null
+          },
+          {
+            "id": "cat-z-poetry",
+            "name": "Poetry",
+            "isDefault": false,
+            "createdAt": "2026-12-15T10:05:00Z",
+            "updatedAt": "2026-12-15T10:05:00Z",
+            "deletedAt": null
+          }
+        ],
+        "entries": [
+          {
+            "id": "entry-1",
+            "text": "Stillness is where clarity begins.",
+            "categoryId": "cat-z-poetry",
+            "createdAt": "2026-12-15T10:06:00Z",
+            "updatedAt": "2026-12-15T10:06:00Z",
+            "deletedAt": null
+          },
+          {
+            "id": "entry-2",
+            "text": "Small steps carried out daily reshape a year.",
+            "categoryId": "cat-sentences",
+            "createdAt": "2026-12-15T10:07:00Z",
+            "updatedAt": "2026-12-15T10:07:00Z",
+            "deletedAt": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "lww_newer_wins",
+      "local": {
+        "schemaVersion": 1,
+        "categories": [
+          {
+            "id": "cat-sentences",
+            "name": "Sentences",
+            "isDefault": true,
+            "createdAt": "2026-12-15T10:00:00Z",
+            "updatedAt": "2026-12-15T10:00:00Z",
+            "deletedAt": null
+          },
+          {
+            "id": "cat-z-notes",
+            "name": "Bookmarks",
+            "isDefault": false,
+            "createdAt": "2026-12-15T10:05:00Z",
+            "updatedAt": "2026-12-15T10:20:00Z",
+            "deletedAt": null
+          }
+        ],
+        "entries": [
+          {
+            "id": "entry-1",
+            "text": "First draft",
+            "categoryId": "cat-sentences",
+            "createdAt": "2026-12-15T10:01:00Z",
+            "updatedAt": "2026-12-15T10:10:00Z",
+            "deletedAt": null
+          },
+          {
+            "id": "entry-2",
+            "text": "Updated on Mac",
+            "categoryId": "cat-z-notes",
+            "createdAt": "2026-12-15T10:02:00Z",
+            "updatedAt": "2026-12-15T10:25:00Z",
+            "deletedAt": null
+          }
+        ]
+      },
+      "remote": {
+        "schemaVersion": 1,
+        "categories": [
+          {
+            "id": "cat-sentences",
+            "name": "Sentences",
+            "isDefault": true,
+            "createdAt": "2026-12-15T10:00:00Z",
+            "updatedAt": "2026-12-15T10:00:00Z",
+            "deletedAt": null
+          },
+          {
+            "id": "cat-z-notes",
+            "name": "Notes",
+            "isDefault": false,
+            "createdAt": "2026-12-15T10:05:00Z",
+            "updatedAt": "2026-12-15T10:05:00Z",
+            "deletedAt": null
+          }
+        ],
+        "entries": [
+          {
+            "id": "entry-1",
+            "text": "Refined sentence from phone",
+            "categoryId": "cat-sentences",
+            "createdAt": "2026-12-15T10:01:00Z",
+            "updatedAt": "2026-12-15T10:15:00Z",
+            "deletedAt": null
+          },
+          {
+            "id": "entry-2",
+            "text": "Original",
+            "categoryId": "cat-z-notes",
+            "createdAt": "2026-12-15T10:02:00Z",
+            "updatedAt": "2026-12-15T10:02:00Z",
+            "deletedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "schemaVersion": 1,
+        "categories": [
+          {
+            "id": "cat-sentences",
+            "name": "Sentences",
+            "isDefault": true,
+            "createdAt": "2026-12-15T10:00:00Z",
+            "updatedAt": "2026-12-15T10:00:00Z",
+            "deletedAt": null
+          },
+          {
+            "id": "cat-z-notes",
+            "name": "Bookmarks",
+            "isDefault": false,
+            "createdAt": "2026-12-15T10:05:00Z",
+            "updatedAt": "2026-12-15T10:20:00Z",
+            "deletedAt": null
+          }
+        ],
+        "entries": [
+          {
+            "id": "entry-1",
+            "text": "Refined sentence from phone",
+            "categoryId": "cat-sentences",
+            "createdAt": "2026-12-15T10:01:00Z",
+            "updatedAt": "2026-12-15T10:15:00Z",
+            "deletedAt": null
+          },
+          {
+            "id": "entry-2",
+            "text": "Updated on Mac",
+            "categoryId": "cat-z-notes",
+            "createdAt": "2026-12-15T10:02:00Z",
+            "updatedAt": "2026-12-15T10:25:00Z",
+            "deletedAt": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "offline_delete_tombstone_wins",
+      "local": {
+        "schemaVersion": 1,
+        "categories": [
+          {
+            "id": "cat-sentences",
+            "name": "Sentences",
+            "isDefault": true,
+            "createdAt": "2026-12-15T10:00:00Z",
+            "updatedAt": "2026-12-15T10:00:00Z",
+            "deletedAt": null
+          }
+        ],
+        "entries": [
+          {
+            "id": "entry-1",
+            "text": "Deleted offline on Mac",
+            "categoryId": "cat-sentences",
+            "createdAt": "2026-12-15T10:01:00Z",
+            "updatedAt": "2026-12-15T11:00:00Z",
+            "deletedAt": "2026-12-15T11:00:00Z"
+          },
+          {
+            "id": "entry-2",
+            "text": "Still visible locally while offline",
+            "categoryId": "cat-sentences",
+            "createdAt": "2026-12-15T10:02:00Z",
+            "updatedAt": "2026-12-15T10:02:00Z",
+            "deletedAt": null
+          }
+        ]
+      },
+      "remote": {
+        "schemaVersion": 1,
+        "categories": [
+          {
+            "id": "cat-sentences",
+            "name": "Sentences",
+            "isDefault": true,
+            "createdAt": "2026-12-15T10:00:00Z",
+            "updatedAt": "2026-12-15T10:00:00Z",
+            "deletedAt": null
+          }
+        ],
+        "entries": [
+          {
+            "id": "entry-1",
+            "text": "Deleted offline on Mac",
+            "categoryId": "cat-sentences",
+            "createdAt": "2026-12-15T10:01:00Z",
+            "updatedAt": "2026-12-15T10:01:00Z",
+            "deletedAt": null
+          },
+          {
+            "id": "entry-2",
+            "text": "Still visible locally while offline",
+            "categoryId": "cat-sentences",
+            "createdAt": "2026-12-15T10:02:00Z",
+            "updatedAt": "2026-12-15T11:05:00Z",
+            "deletedAt": "2026-12-15T11:05:00Z"
+          }
+        ]
+      },
+      "expected": {
+        "schemaVersion": 1,
+        "categories": [
+          {
+            "id": "cat-sentences",
+            "name": "Sentences",
+            "isDefault": true,
+            "createdAt": "2026-12-15T10:00:00Z",
+            "updatedAt": "2026-12-15T10:00:00Z",
+            "deletedAt": null
+          }
+        ],
+        "entries": [
+          {
+            "id": "entry-1",
+            "text": "Deleted offline on Mac",
+            "categoryId": "cat-sentences",
+            "createdAt": "2026-12-15T10:01:00Z",
+            "updatedAt": "2026-12-15T11:00:00Z",
+            "deletedAt": "2026-12-15T11:00:00Z"
+          },
+          {
+            "id": "entry-2",
+            "text": "Still visible locally while offline",
+            "categoryId": "cat-sentences",
+            "createdAt": "2026-12-15T10:02:00Z",
+            "updatedAt": "2026-12-15T11:05:00Z",
+            "deletedAt": "2026-12-15T11:05:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "equal_timestamp_delete_tiebreak",
+      "local": {
+        "schemaVersion": 1,
+        "categories": [
+          {
+            "id": "cat-sentences",
+            "name": "Sentences",
+            "isDefault": true,
+            "createdAt": "2026-12-15T10:00:00Z",
+            "updatedAt": "2026-12-15T10:00:00Z",
+            "deletedAt": null
+          }
+        ],
+        "entries": [
+          {
+            "id": "entry-1",
+            "text": "Edited locally at exact tie timestamp",
+            "categoryId": "cat-sentences",
+            "createdAt": "2026-12-15T10:01:00Z",
+            "updatedAt": "2026-12-15T12:00:00Z",
+            "deletedAt": null
+          },
+          {
+            "id": "entry-2",
+            "text": "Deleted locally at exact tie timestamp",
+            "categoryId": "cat-sentences",
+            "createdAt": "2026-12-15T10:02:00Z",
+            "updatedAt": "2026-12-15T12:00:00Z",
+            "deletedAt": "2026-12-15T12:00:00Z"
+          }
+        ]
+      },
+      "remote": {
+        "schemaVersion": 1,
+        "categories": [
+          {
+            "id": "cat-sentences",
+            "name": "Sentences",
+            "isDefault": true,
+            "createdAt": "2026-12-15T10:00:00Z",
+            "updatedAt": "2026-12-15T10:00:00Z",
+            "deletedAt": null
+          }
+        ],
+        "entries": [
+          {
+            "id": "entry-1",
+            "text": "Edited locally at exact tie timestamp",
+            "categoryId": "cat-sentences",
+            "createdAt": "2026-12-15T10:01:00Z",
+            "updatedAt": "2026-12-15T12:00:00Z",
+            "deletedAt": "2026-12-15T12:00:00Z"
+          },
+          {
+            "id": "entry-2",
+            "text": "Deleted locally at exact tie timestamp",
+            "categoryId": "cat-sentences",
+            "createdAt": "2026-12-15T10:02:00Z",
+            "updatedAt": "2026-12-15T12:00:00Z",
+            "deletedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "schemaVersion": 1,
+        "categories": [
+          {
+            "id": "cat-sentences",
+            "name": "Sentences",
+            "isDefault": true,
+            "createdAt": "2026-12-15T10:00:00Z",
+            "updatedAt": "2026-12-15T10:00:00Z",
+            "deletedAt": null
+          }
+        ],
+        "entries": [
+          {
+            "id": "entry-1",
+            "text": "Edited locally at exact tie timestamp",
+            "categoryId": "cat-sentences",
+            "createdAt": "2026-12-15T10:01:00Z",
+            "updatedAt": "2026-12-15T12:00:00Z",
+            "deletedAt": "2026-12-15T12:00:00Z"
+          },
+          {
+            "id": "entry-2",
+            "text": "Deleted locally at exact tie timestamp",
+            "categoryId": "cat-sentences",
+            "createdAt": "2026-12-15T10:02:00Z",
+            "updatedAt": "2026-12-15T12:00:00Z",
+            "deletedAt": "2026-12-15T12:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "turkish_unicode_preserved",
+      "local": {
+        "schemaVersion": 1,
+        "categories": [
+          {
+            "id": "cat-idioms",
+            "name": "Idioms",
+            "isDefault": true,
+            "createdAt": "2026-12-15T10:00:00Z",
+            "updatedAt": "2026-12-15T10:00:00Z",
+            "deletedAt": null
+          },
+          {
+            "id": "cat-sentences",
+            "name": "Sentences",
+            "isDefault": true,
+            "createdAt": "2026-12-15T10:00:01Z",
+            "updatedAt": "2026-12-15T10:00:01Z",
+            "deletedAt": null
+          },
+          {
+            "id": "cat-z-siirler",
+            "name": "Şiirler & Sözler",
+            "isDefault": false,
+            "createdAt": "2026-12-15T10:05:00Z",
+            "updatedAt": "2026-12-15T10:05:00Z",
+            "deletedAt": null
+          }
+        ],
+        "entries": [
+          {
+            "id": "entry-1",
+            "text": "Yoluna baş koy",
+            "categoryId": "cat-idioms",
+            "createdAt": "2026-12-15T10:06:00Z",
+            "updatedAt": "2026-12-15T10:06:00Z",
+            "deletedAt": null
+          }
+        ]
+      },
+      "remote": {
+        "schemaVersion": 1,
+        "categories": [
+          {
+            "id": "cat-idioms",
+            "name": "Idioms",
+            "isDefault": true,
+            "createdAt": "2026-12-15T10:00:00Z",
+            "updatedAt": "2026-12-15T10:00:00Z",
+            "deletedAt": null
+          },
+          {
+            "id": "cat-sentences",
+            "name": "Sentences",
+            "isDefault": true,
+            "createdAt": "2026-12-15T10:00:01Z",
+            "updatedAt": "2026-12-15T10:00:01Z",
+            "deletedAt": null
+          }
+        ],
+        "entries": [
+          {
+            "id": "entry-2",
+            "text": "Küçük yolların kahramanı büyük yolların şaklabanı",
+            "categoryId": "cat-sentences",
+            "createdAt": "2026-12-15T10:07:00Z",
+            "updatedAt": "2026-12-15T10:07:00Z",
+            "deletedAt": null
+          },
+          {
+            "id": "entry-3",
+            "text": "İğne ile kuyu kazmak, Çağlayan Şelale Önü Ünlü Ğ",
+            "categoryId": "cat-idioms",
+            "createdAt": "2026-12-15T10:08:00Z",
+            "updatedAt": "2026-12-15T10:08:00Z",
+            "deletedAt": null
+          }
+        ]
+      },
+      "expected": {
+        "schemaVersion": 1,
+        "categories": [
+          {
+            "id": "cat-idioms",
+            "name": "Idioms",
+            "isDefault": true,
+            "createdAt": "2026-12-15T10:00:00Z",
+            "updatedAt": "2026-12-15T10:00:00Z",
+            "deletedAt": null
+          },
+          {
+            "id": "cat-sentences",
+            "name": "Sentences",
+            "isDefault": true,
+            "createdAt": "2026-12-15T10:00:01Z",
+            "updatedAt": "2026-12-15T10:00:01Z",
+            "deletedAt": null
+          },
+          {
+            "id": "cat-z-siirler",
+            "name": "Şiirler & Sözler",
+            "isDefault": false,
+            "createdAt": "2026-12-15T10:05:00Z",
+            "updatedAt": "2026-12-15T10:05:00Z",
+            "deletedAt": null
+          }
+        ],
+        "entries": [
+          {
+            "id": "entry-1",
+            "text": "Yoluna baş koy",
+            "categoryId": "cat-idioms",
+            "createdAt": "2026-12-15T10:06:00Z",
+            "updatedAt": "2026-12-15T10:06:00Z",
+            "deletedAt": null
+          },
+          {
+            "id": "entry-2",
+            "text": "Küçük yolların kahramanı büyük yolların şaklabanı",
+            "categoryId": "cat-sentences",
+            "createdAt": "2026-12-15T10:07:00Z",
+            "updatedAt": "2026-12-15T10:07:00Z",
+            "deletedAt": null
+          },
+          {
+            "id": "entry-3",
+            "text": "İğne ile kuyu kazmak, Çağlayan Şelale Önü Ünlü Ğ",
+            "categoryId": "cat-idioms",
+            "createdAt": "2026-12-15T10:08:00Z",
+            "updatedAt": "2026-12-15T10:08:00Z",
+            "deletedAt": null
+          }
+        ]
+      }
+    }
+  ]
+}
