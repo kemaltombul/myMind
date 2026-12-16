@@ -171,4 +171,21 @@ object WallpaperTextLayout {
             candidateSize = (candidateSize - effectiveStep).coerceAtLeast(safeMin)
         }
     }
+
+    fun resolveDimensions(
+        surfaceWidth: Int,
+        surfaceHeight: Int,
+        displayWidth: Int?,
+        displayHeight: Int?,
+        fallbackWidth: Int,
+        fallbackHeight: Int
+    ): Pair<Int, Int> {
+        if (surfaceWidth > 0 && surfaceHeight > 0) {
+            return surfaceWidth to surfaceHeight
+        }
+        if (displayWidth != null && displayHeight != null && displayWidth > 0 && displayHeight > 0) {
+            return displayWidth to displayHeight
+        }
+        return fallbackWidth.coerceAtLeast(0) to fallbackHeight.coerceAtLeast(0)
+    }
 }

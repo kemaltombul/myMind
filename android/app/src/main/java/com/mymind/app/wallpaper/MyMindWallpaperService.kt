@@ -9,15 +9,13 @@ import android.graphics.Bitmap
 import android.os.Build
 import android.os.PowerManager
 import android.service.wallpaper.WallpaperService
-import android.util.DisplayMetrics
 import android.util.Log
 import android.view.SurfaceHolder
-import android.view.WindowManager
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import com.mymind.app.core.MyMindStorage
-import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -60,7 +58,11 @@ class MyMindWallpaperService : WallpaperService() {
     override fun onCreateEngine(): Engine = MyMindEngine()
 
     private inner class MyMindEngine : Engine() {
-        private val engineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        private val coroutineExceptionHandler = CoroutineExceptionHandler { _, throwable ->
+            Log.e(TAG, "Unhandled error in wallpaper engine coroutine", throwable)
+        }
+        private val engineScope =
+            CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + coroutineExceptionHandler)
         private val engineMutex = Mutex()
         private val advancePolicy = WallpaperAdvancePolicy()
         private val localStore by lazy { MyMindStorage.localStore(this@MyMindWallpaperService) }
@@ -284,20 +286,18 @@ class MyMindWallpaperService : WallpaperService() {
             }
 
             withContext(Dispatchers.IO) {
-                val wallpaperManager = WallpaperManager.getInstance(this@MyMindWallpaperService)
-                if (!wallpaperManager.isSetWallpaperAllowed) {
-                    return@withContext
-                }
                 var bitmap: Bitmap? = null
                 try {
+                    val wallpaperManager = WallpaperManager.getInstance(this@MyMindWallpaperService)
+                    if (!wallpaperManager.isSetWallpaperAllowed) {
+                        return@withContext
+                    }
                     bitmap = renderer.renderBitmap(width = width, height = height, text = entryText)
                     wallpaperManager.setBitmap(bitmap, null, true, WallpaperManager.FLAG_LOCK)
-                } catch (_: SecurityException) {
-                    // HyperOS lock screen policy blocked bitmap write.
-                } catch (_: IOException) {
-                    // Best-effort lock screen bitmap write failed.
-                } catch (_: IllegalArgumentException) {
-                    // Invalid dimensions rejected by WallpaperManager.
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Best-effort lock screen fallback update failed", e)
                 } finally {
                     bitmap?.recycle()
                 }
@@ -305,28 +305,20 @@ class MyMindWallpaperService : WallpaperService() {
         }
 
         private fun resolveFallbackDimensions(): Pair<Int, Int> {
-            if (surfaceWidth > 0 && surfaceHeight > 0) {
-                return surfaceWidth to surfaceHeight
+            val displayMetrics = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                displayContext?.resources?.displayMetrics
+            } else {
+                null
             }
-            val windowManager = getSystemService(WindowManager::class.java)
-            if (windowManager != null) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    val bounds = windowManager.currentWindowMetrics.bounds
-                    if (bounds.width() > 0 && bounds.height() > 0) {
-                        return bounds.width() to bounds.height()
-                    }
-                } else {
-                    @Suppress("DEPRECATION")
-                    val metrics = DisplayMetrics().also {
-                        windowManager.defaultDisplay?.getRealMetrics(it)
-                    }
-                    if (metrics.widthPixels > 0 && metrics.heightPixels > 0) {
-                        return metrics.widthPixels to metrics.heightPixels
-                    }
-                }
-            }
-            val displayMetrics = resources.displayMetrics
-            return displayMetrics.widthPixels to displayMetrics.heightPixels
+            val serviceMetrics = resources.displayMetrics
+            return WallpaperTextLayout.resolveDimensions(
+                surfaceWidth = surfaceWidth,
+                surfaceHeight = surfaceHeight,
+                displayWidth = displayMetrics?.widthPixels,
+                displayHeight = displayMetrics?.heightPixels,
+                fallbackWidth = serviceMetrics.widthPixels,
+                fallbackHeight = serviceMetrics.heightPixels
+            )
         }
     }
 

@@ -198,4 +198,55 @@ class WallpaperTextLayoutTest {
             0.01f
         )
     }
+
+    @Test
+    fun resolveDimensionsPrefersSurfaceThenDisplayContextThenFallback() {
+        assertEquals(
+            1220 to 2712,
+            WallpaperTextLayout.resolveDimensions(
+                surfaceWidth = 1220,
+                surfaceHeight = 2712,
+                displayWidth = 1080,
+                displayHeight = 2400,
+                fallbackWidth = 720,
+                fallbackHeight = 1280
+            )
+        )
+
+        assertEquals(
+            1080 to 2400,
+            WallpaperTextLayout.resolveDimensions(
+                surfaceWidth = 0,
+                surfaceHeight = 0,
+                displayWidth = 1080,
+                displayHeight = 2400,
+                fallbackWidth = 720,
+                fallbackHeight = 1280
+            )
+        )
+
+        assertEquals(
+            720 to 1280,
+            WallpaperTextLayout.resolveDimensions(
+                surfaceWidth = 0,
+                surfaceHeight = 2712,
+                displayWidth = null,
+                displayHeight = null,
+                fallbackWidth = 720,
+                fallbackHeight = 1280
+            )
+        )
+
+        assertEquals(
+            0 to 0,
+            WallpaperTextLayout.resolveDimensions(
+                surfaceWidth = -1,
+                surfaceHeight = 0,
+                displayWidth = 0,
+                displayHeight = -10,
+                fallbackWidth = -5,
+                fallbackHeight = -1
+            )
+        )
+    }
 }
