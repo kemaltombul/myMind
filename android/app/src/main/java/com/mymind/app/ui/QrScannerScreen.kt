@@ -249,8 +249,6 @@ private fun CameraQrPreview(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val mainExecutor = remember(context) { ContextCompat.getMainExecutor(context) }
-    val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
-    val hasMatched = remember { AtomicBoolean(false) }
 
     val previewView = remember(context) {
         PreviewView(context).apply {
@@ -259,14 +257,23 @@ private fun CameraQrPreview(
     }
 
     DisposableEffect(lifecycleOwner, previewView) {
+        val isDisposed = AtomicBoolean(false)
+        val hasMatched = AtomicBoolean(false)
+        val analysisExecutor = Executors.newSingleThreadExecutor()
         var boundProvider: ProcessCameraProvider? = null
         val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
         val listener = Runnable {
+            if (isDisposed.get()) return@Runnable
             try {
                 val cameraProvider = cameraProviderFuture.get()
+                if (isDisposed.get()) return@Runnable
                 boundProvider = cameraProvider
                 if (!cameraProvider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)) {
-                    onCameraError("No back camera was found on this device. Paste your token manually in Settings.")
+                    if (!isDisposed.get()) {
+                        onCameraError(
+                            "No back camera was found on this device. Paste your token manually in Settings."
+                        )
+                    }
                     return@Runnable
                 }
 
@@ -286,19 +293,28 @@ private fun CameraQrPreview(
 
                 analysis.setAnalyzer(analysisExecutor) { imageProxy ->
                     try {
-                        if (hasMatched.get()) return@setAnalyzer
+                        if (isDisposed.get() || hasMatched.get()) return@setAnalyzer
                         val decoded = decodeQrFromImageProxy(imageProxy, qrReader, decodeHints)
                         if (decoded != null) {
                             try {
                                 QRPairingPayload.decode(decoded)
-                                if (hasMatched.compareAndSet(false, true)) {
-                                    mainExecutor.execute { onDecodedPayload(decoded) }
+                                if (!isDisposed.get() && hasMatched.compareAndSet(false, true)) {
+                                    mainExecutor.execute {
+                                        if (!isDisposed.get()) {
+                                            onDecodedPayload(decoded)
+                                        }
+                                    }
                                 }
                             } catch (e: QRPairingPayloadException) {
-                                mainExecutor.execute {
-                                    onInvalidQrWarning(
-                                        e.message ?: "Not a myMind pairing QR code — point at the Mac QR code."
-                                    )
+                                if (!isDisposed.get()) {
+                                    mainExecutor.execute {
+                                        if (!isDisposed.get()) {
+                                            onInvalidQrWarning(
+                                                e.message
+                                                    ?: "Not a myMind pairing QR code — point at the Mac QR code."
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -307,6 +323,7 @@ private fun CameraQrPreview(
                     }
                 }
 
+                if (isDisposed.get()) return@Runnable
                 cameraProvider.unbindAll()
                 cameraProvider.bindToLifecycle(
                     lifecycleOwner,
@@ -315,13 +332,16 @@ private fun CameraQrPreview(
                     analysis
                 )
             } catch (e: Exception) {
-                onCameraError(e.message ?: "Could not start camera preview.")
+                if (!isDisposed.get()) {
+                    onCameraError(e.message ?: "Could not start camera preview.")
+                }
             }
         }
 
         cameraProviderFuture.addListener(listener, mainExecutor)
 
         onDispose {
+            isDisposed.set(true)
             runCatching { boundProvider?.unbindAll() }
             analysisExecutor.shutdown()
         }

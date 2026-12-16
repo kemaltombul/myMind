@@ -16,6 +16,7 @@ import com.mymind.app.sync.GitHubCredentials
 import com.mymind.app.sync.SecretTokenStore
 import java.io.File
 import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -66,7 +67,8 @@ private class InMemoryTokenStore(
 }
 
 private class FakeGitHubGistClient(
-    var remoteContentByGistId: MutableMap<String, String> = mutableMapOf()
+    var remoteContentByGistId: MutableMap<String, String> = mutableMapOf(),
+    var onBeforeUpdate: (suspend (Int) -> Unit)? = null
 ) : GitHubGistClient {
     var fetchCalls = 0
         private set
@@ -106,6 +108,8 @@ private class FakeGitHubGistClient(
     }
 
     override suspend fun updateGist(token: String, gistId: String, content: String): RemoteGist {
+        val callIndex = updateCalls + 1
+        onBeforeUpdate?.invoke(callIndex)
         updateCalls += 1
         requestedTokens.add(token)
         updatedPayloads.add(content)
@@ -471,5 +475,49 @@ class MyMindViewModelTest {
         assertTrue(viewModel.uiState.value.isWallpaperActive)
         assertEquals(2, viewModel.uiState.value.entries.size)
         assertEquals(expectedCurrent.id, viewModel.uiState.value.currentWallpaperEntry?.id)
+    }
+
+    @Test
+    fun editDuringInFlightSyncTriggersFollowUpSync() = runTest(testDispatcher) {
+        val tokenStore = InMemoryTokenStore(
+            initialCredentials = GitHubCredentials(token = "ghp_inflight", gistId = "gist-inflight")
+        )
+        val firstUpdateEntered = CompletableDeferred<Unit>()
+        val releaseFirstUpdate = CompletableDeferred<Unit>()
+        val gistClient = FakeGitHubGistClient(
+            onBeforeUpdate = { callIndex ->
+                if (callIndex == 1) {
+                    firstUpdateEntered.complete(Unit)
+                    releaseFirstUpdate.await()
+                }
+            }
+        )
+        val (store, _, viewModel) = createHarness(
+            tokenStore = tokenStore,
+            gistClient = gistClient,
+            debounceDelayMs = 1_500L
+        )
+        runCurrent()
+
+        // Seed an initial local entry so sync #1 reaches updateGist (past mergeRemote).
+        store.addEntry("Before sync", DefaultCategory.SENTENCES_ID)
+        viewModel.syncNow()
+        runCurrent()
+        assertTrue(firstUpdateEntered.isCompleted)
+        assertEquals(0, gistClient.updateCalls)
+
+        // Add a new entry while sync #1 is suspended in updateGist, and advance past debounce.
+        viewModel.addEntry("Added mid-sync", DefaultCategory.LYRICS_ID)
+        runCurrent()
+        advanceTimeBy(1_500L)
+        runCurrent()
+
+        // Release sync #1 and allow follow-up sync to run.
+        releaseFirstUpdate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(2, gistClient.updateCalls)
+        assertTrue(gistClient.updatedPayloads.last().contains("Added mid-sync"))
+        assertTrue(viewModel.uiState.value.syncStatus is SyncStatus.Idle)
     }
 }

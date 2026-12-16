@@ -67,42 +67,61 @@ class MyMindViewModel(
 
     private val syncCoordinator = SyncCoordinator(store = store, client = gistClient)
     private val stateMutex = Mutex()
+    private val tokenMutex = Mutex()
 
-    private val _uiState = MutableStateFlow(
-        MyMindUiState(
-            isGitHubConnected = tokenStore.loadCredentials() != null,
-            syncStatus = if (tokenStore.loadCredentials() != null) {
-                SyncStatus.Idle(lastSyncedIso = null)
-            } else {
-                SyncStatus.NotConfigured
-            },
-            hyperOsLockFallbackEnabled = tokenStore.isHyperOsLockFallbackEnabled()
-        )
-    )
+    private val _uiState = MutableStateFlow(MyMindUiState())
     val uiState: StateFlow<MyMindUiState> = _uiState.asStateFlow()
 
     private var connectionGeneration: Long = 0L
     private var debouncedSyncJob: Job? = null
     private var activeSyncJob: Job? = null
+    private var pendingSyncRequested: Boolean = false
     private var hasSyncedOnOpen: Boolean = false
 
-    init {
-        viewModelScope.launch {
-            stateMutex.withLock {
-                val (doc, currentEntry) = withContext(ioDispatcher) {
-                    val loaded = store.load()
-                    loaded to deck.currentEntry(loaded.activeEntries)
-                }
-                applyDocumentToState(doc, currentEntry)
+    private val initialLoadJob: Job = viewModelScope.launch {
+        val loadedCredentials = tokenMutex.withLock {
+            withContext(ioDispatcher) { tokenStore.loadCredentials() }
+        }
+        val lockFallback = withContext(ioDispatcher) {
+            tokenStore.isHyperOsLockFallbackEnabled()
+        }
+        _uiState.update { current ->
+            if (connectionGeneration == 0L) {
+                val hasCreds = loadedCredentials != null
+                current.copy(
+                    isGitHubConnected = hasCreds,
+                    syncStatus = if (hasCreds) {
+                        SyncStatus.Idle(lastSyncedIso = null)
+                    } else {
+                        SyncStatus.NotConfigured
+                    },
+                    hyperOsLockFallbackEnabled = lockFallback
+                )
+            } else {
+                current.copy(hyperOsLockFallbackEnabled = lockFallback)
             }
+        }
+
+        stateMutex.withLock {
+            val (doc, currentEntry) = withContext(ioDispatcher) {
+                val loaded = store.load()
+                loaded to deck.currentEntry(loaded.activeEntries)
+            }
+            applyDocumentToState(doc, currentEntry)
         }
     }
 
     fun onAppOpened() {
         if (hasSyncedOnOpen) return
-        if (!_uiState.value.isGitHubConnected) return
         hasSyncedOnOpen = true
-        syncNow()
+        viewModelScope.launch {
+            initialLoadJob.join()
+            if (_uiState.value.isGitHubConnected) {
+                syncNow()
+            } else {
+                hasSyncedOnOpen = false
+            }
+        }
     }
 
     fun setWallpaperActive(active: Boolean) {
@@ -491,10 +510,14 @@ class MyMindViewModel(
     }
 
     fun setHyperOsLockFallbackEnabled(enabled: Boolean) {
-        tokenStore.setHyperOsLockFallbackEnabled(enabled)
         _uiState.update { it.copy(hyperOsLockFallbackEnabled = enabled) }
-        if (enabled && _uiState.value.isWallpaperActive) {
-            onWallpaperRefresh()
+        viewModelScope.launch {
+            withContext(ioDispatcher) {
+                tokenStore.setHyperOsLockFallbackEnabled(enabled)
+            }
+            if (enabled && _uiState.value.isWallpaperActive) {
+                onWallpaperRefresh()
+            }
         }
     }
 
@@ -525,86 +548,117 @@ class MyMindViewModel(
     }
 
     fun syncNow() {
-        val credentials = tokenStore.loadCredentials()
-        if (credentials == null) {
-            _uiState.update {
-                it.copy(
-                    isGitHubConnected = false,
-                    syncStatus = SyncStatus.NotConfigured
-                )
-            }
-            return
-        }
-
-        if (_uiState.value.syncStatus is SyncStatus.Syncing && activeSyncJob?.isActive == true) {
+        if (activeSyncJob?.isActive == true) {
+            pendingSyncRequested = true
             return
         }
 
         val activeGeneration = connectionGeneration
         debouncedSyncJob?.cancel()
         debouncedSyncJob = null
-        activeSyncJob?.cancel()
 
         activeSyncJob = viewModelScope.launch {
-            _uiState.update { it.copy(syncStatus = SyncStatus.Syncing, errorMessage = null) }
+            initialLoadJob.join()
+            do {
+                pendingSyncRequested = false
+                val credentials = tokenMutex.withLock {
+                    withContext(ioDispatcher) { tokenStore.loadCredentials() }
+                }
+                if (connectionGeneration != activeGeneration) {
+                    pendingSyncRequested = false
+                    break
+                }
+                if (credentials == null) {
+                    pendingSyncRequested = false
+                    _uiState.update {
+                        it.copy(
+                            isGitHubConnected = false,
+                            syncStatus = SyncStatus.NotConfigured
+                        )
+                    }
+                    break
+                }
 
-            val outcome = withContext(ioDispatcher) {
-                syncCoordinator.sync(token = credentials.token, gistId = credentials.gistId)
-            }
+                _uiState.update { it.copy(syncStatus = SyncStatus.Syncing, errorMessage = null) }
 
-            if (connectionGeneration != activeGeneration || tokenStore.loadCredentials() == null) {
-                return@launch
-            }
+                val outcome = withContext(ioDispatcher) {
+                    syncCoordinator.sync(token = credentials.token, gistId = credentials.gistId)
+                }
 
-            val resolvedGistId = outcome.gistId ?: credentials.gistId
-            if (!resolvedGistId.isNullOrBlank() &&
-                resolvedGistId != credentials.gistId &&
-                outcome.status !is SyncStatus.Error
-            ) {
-                runCatching {
-                    withContext(ioDispatcher) {
-                        tokenStore.saveCredentials(credentials.token, resolvedGistId)
+                if (connectionGeneration != activeGeneration) {
+                    pendingSyncRequested = false
+                    break
+                }
+
+                val hasCredentials = tokenMutex.withLock {
+                    withContext(ioDispatcher) { tokenStore.loadCredentials() != null }
+                }
+                if (!hasCredentials) {
+                    pendingSyncRequested = false
+                    break
+                }
+
+                val resolvedGistId = outcome.gistId ?: credentials.gistId
+                if (!resolvedGistId.isNullOrBlank() &&
+                    resolvedGistId != credentials.gistId &&
+                    outcome.status !is SyncStatus.Error
+                ) {
+                    runCatching {
+                        tokenMutex.withLock {
+                            withContext(ioDispatcher) {
+                                tokenStore.saveCredentials(credentials.token, resolvedGistId)
+                            }
+                        }
                     }
                 }
-            }
 
-            stateMutex.withLock {
-                runCatching {
-                    withContext(ioDispatcher) {
-                        val loaded = store.load()
-                        loaded to deck.currentEntry(loaded.activeEntries)
+                stateMutex.withLock {
+                    runCatching {
+                        withContext(ioDispatcher) {
+                            val loaded = store.load()
+                            loaded to deck.currentEntry(loaded.activeEntries)
+                        }
+                    }.onSuccess { (doc, currentEntry) ->
+                        applyDocumentToState(doc, currentEntry)
                     }
-                }.onSuccess { (doc, currentEntry) ->
-                    applyDocumentToState(doc, currentEntry)
                 }
-            }
 
-            _uiState.update { it.copy(syncStatus = outcome.status) }
+                val willContinue = pendingSyncRequested && connectionGeneration == activeGeneration
+                _uiState.update {
+                    it.copy(syncStatus = if (willContinue) SyncStatus.Syncing else outcome.status)
+                }
 
-            if (outcome.didChangeLocal) {
-                onWallpaperRefresh()
-            }
+                if (outcome.didChangeLocal) {
+                    onWallpaperRefresh()
+                }
+            } while (pendingSyncRequested && connectionGeneration == activeGeneration)
         }
     }
 
     fun disconnectGitHub() {
         connectionGeneration += 1
+        pendingSyncRequested = false
         debouncedSyncJob?.cancel()
         debouncedSyncJob = null
         activeSyncJob?.cancel()
         activeSyncJob = null
         hasSyncedOnOpen = false
 
-        runCatching { tokenStore.clearCredentials() }
-            .onFailure { error ->
-                _uiState.update { it.copy(errorMessage = error.message ?: "Failed to clear credentials.") }
-            }
-
         _uiState.update {
             it.copy(
                 isGitHubConnected = false,
                 syncStatus = SyncStatus.NotConfigured
             )
+        }
+
+        viewModelScope.launch {
+            runCatching {
+                tokenMutex.withLock {
+                    withContext(ioDispatcher) { tokenStore.clearCredentials() }
+                }
+            }.onFailure { error ->
+                _uiState.update { it.copy(errorMessage = error.message ?: "Failed to clear credentials.") }
+            }
         }
     }
 
@@ -624,6 +678,7 @@ class MyMindViewModel(
         val trimmedToken = token.trim()
         val normalizedGistId = gistId?.trim()?.takeIf { it.isNotEmpty() }
 
+        pendingSyncRequested = false
         debouncedSyncJob?.cancel()
         debouncedSyncJob = null
         activeSyncJob?.cancel()
@@ -631,6 +686,7 @@ class MyMindViewModel(
         val activeGeneration = connectionGeneration
 
         activeSyncJob = viewModelScope.launch {
+            initialLoadJob.join()
             _uiState.update { it.copy(syncStatus = SyncStatus.Syncing, errorMessage = null) }
 
             val outcome = withContext(ioDispatcher) {
@@ -647,8 +703,10 @@ class MyMindViewModel(
                 is SyncStatus.Idle,
                 SyncStatus.OfflineSavedLocally -> {
                     val saveError = runCatching {
-                        withContext(ioDispatcher) {
-                            tokenStore.saveCredentials(trimmedToken, resolvedGistId)
+                        tokenMutex.withLock {
+                            withContext(ioDispatcher) {
+                                tokenStore.saveCredentials(trimmedToken, resolvedGistId)
+                            }
                         }
                     }.exceptionOrNull()
 
@@ -687,10 +745,17 @@ class MyMindViewModel(
                         onWallpaperRefresh()
                     }
                     onSuccess()
+
+                    if (pendingSyncRequested && connectionGeneration == activeGeneration) {
+                        activeSyncJob = null
+                        syncNow()
+                    }
                 }
 
                 is SyncStatus.Error -> {
-                    val hasExistingCreds = tokenStore.loadCredentials() != null
+                    val hasExistingCreds = tokenMutex.withLock {
+                        withContext(ioDispatcher) { tokenStore.loadCredentials() != null }
+                    }
                     _uiState.update {
                         it.copy(
                             isGitHubConnected = hasExistingCreds,
@@ -716,14 +781,23 @@ class MyMindViewModel(
     }
 
     private fun scheduleDebouncedSync() {
-        if (!_uiState.value.isGitHubConnected && tokenStore.loadCredentials() == null) {
-            return
-        }
         debouncedSyncJob?.cancel()
-        debouncedSyncJob = viewModelScope.launch {
+        lateinit var job: Job
+        job = viewModelScope.launch {
+            initialLoadJob.join()
+            if (!_uiState.value.isGitHubConnected && _uiState.value.syncStatus !is SyncStatus.Syncing) {
+                if (debouncedSyncJob === job) {
+                    debouncedSyncJob = null
+                }
+                return@launch
+            }
             delay(debounceDelayMs)
+            if (debouncedSyncJob === job) {
+                debouncedSyncJob = null
+            }
             syncNow()
         }
+        debouncedSyncJob = job
     }
 
     private fun resolveActiveCategoryId(doc: SyncDocument, candidateId: String): String {

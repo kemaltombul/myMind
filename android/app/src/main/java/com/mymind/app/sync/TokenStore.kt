@@ -36,20 +36,13 @@ class EncryptedTokenStore(context: Context) : SecretTokenStore {
         val prefs = obtainPrefsOrNull() ?: return null
         return try {
             readCredentials(prefs)
-        } catch (_: GeneralSecurityException) {
+        } catch (e: Exception) {
+            if (!isRecoverableKeystoreError(e)) throw e
             val recovered = recoverCorruptedPrefs() ?: return null
             try {
                 readCredentials(recovered)
-            } catch (_: GeneralSecurityException) {
-                null
-            } catch (_: RuntimeException) {
-                null
-            }
-        } catch (_: RuntimeException) {
-            val recovered = recoverCorruptedPrefs() ?: return null
-            try {
-                readCredentials(recovered)
-            } catch (_: Exception) {
+            } catch (retryError: Exception) {
+                if (!isRecoverableKeystoreError(retryError)) throw retryError
                 null
             }
         }
@@ -65,10 +58,16 @@ class EncryptedTokenStore(context: Context) : SecretTokenStore {
                 ?: throw IllegalStateException("Android Keystore storage is unavailable.")
             try {
                 writeCredentials(prefs, trimmedToken, trimmedGistId)
-            } catch (_: GeneralSecurityException) {
+            } catch (e: Exception) {
+                if (!isRecoverableKeystoreError(e)) throw e
                 val recovered = recoverCorruptedPrefs()
-                    ?: throw IllegalStateException("Failed to reset corrupted secure storage.")
-                writeCredentials(recovered, trimmedToken, trimmedGistId)
+                    ?: throw IllegalStateException("Failed to reset corrupted secure storage.", e)
+                try {
+                    writeCredentials(recovered, trimmedToken, trimmedGistId)
+                } catch (retryError: Exception) {
+                    if (!isRecoverableKeystoreError(retryError)) throw retryError
+                    throw IllegalStateException("Failed to write secure storage after recovery.", retryError)
+                }
             }
         }
     }
@@ -80,9 +79,8 @@ class EncryptedTokenStore(context: Context) : SecretTokenStore {
                 remove(KEY_GITHUB_TOKEN)
                 remove(KEY_GIST_ID)
             }
-        } catch (_: GeneralSecurityException) {
-            recoverCorruptedPrefs()
-        } catch (_: RuntimeException) {
+        } catch (e: Exception) {
+            if (!isRecoverableKeystoreError(e)) throw e
             recoverCorruptedPrefs()
         }
     }
@@ -125,9 +123,8 @@ class EncryptedTokenStore(context: Context) : SecretTokenStore {
         cachedPrefs?.let { return it }
         return try {
             createEncryptedPrefs().also { cachedPrefs = it }
-        } catch (_: GeneralSecurityException) {
-            recoverCorruptedPrefs()
-        } catch (_: IOException) {
+        } catch (e: Exception) {
+            if (!isRecoverableKeystoreError(e)) throw e
             recoverCorruptedPrefs()
         }
     }
@@ -138,11 +135,16 @@ class EncryptedTokenStore(context: Context) : SecretTokenStore {
         runCatching { deleteMasterKeyAlias() }
         return try {
             createEncryptedPrefs().also { cachedPrefs = it }
-        } catch (_: GeneralSecurityException) {
-            null
-        } catch (_: IOException) {
+        } catch (e: Exception) {
+            if (!isRecoverableKeystoreError(e)) throw e
             null
         }
+    }
+
+    private fun isRecoverableKeystoreError(error: Throwable): Boolean {
+        return error is GeneralSecurityException ||
+            error is IOException ||
+            error is RuntimeException
     }
 
     private fun createEncryptedPrefs(): SharedPreferences {
